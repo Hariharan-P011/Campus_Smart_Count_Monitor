@@ -1,6 +1,6 @@
+from pathlib import Path
 
 from ultralytics import YOLO
-from pathlib import Path
 
 model = YOLO("yolo11n.pt")
 
@@ -18,7 +18,7 @@ results = model.predict(
     save=True,
     project=str(output_dir),
     name="person_detection",
-    exist_ok=True
+    exist_ok=True,
 )
 
 print("CCTV person detection completed!")

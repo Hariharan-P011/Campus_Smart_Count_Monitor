@@ -1,7 +1,6 @@
-import subprocess
 import sys
-import webbrowser
 import time
+import webbrowser
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -21,9 +20,11 @@ if __name__ == "__main__":
         webbrowser.open("http://127.0.0.1:5000")
 
     import threading
+
     threading.Thread(target=open_browser, daemon=True).start()
 
     # Launch app.py
     from app import app, start_worker
+
     start_worker()
     app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
