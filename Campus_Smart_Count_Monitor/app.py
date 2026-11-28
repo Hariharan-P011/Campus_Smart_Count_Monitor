@@ -1,10 +1,11 @@
-import os
-import time
 import json
 import threading
+import time
 from pathlib import Path
+
 import cv2
-from flask import Flask, Response, render_template, jsonify, request
+from flask import Flask, Response, jsonify, render_template, request
+
 from ultralytics import YOLO
 
 app = Flask(__name__)
@@ -16,7 +17,7 @@ MODEL_PATH = str(BASE_DIR / "yolo11n.pt")
 OUTPUT_DIR = BASE_DIR / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
-from count_people import PersistentTracker, VirtualGateCounter, GATE_START, GATE_END, TRACKER_CFG
+from count_people import GATE_END, GATE_START, TRACKER_CFG, PersistentTracker, VirtualGateCounter
 
 # Calibrated doorway counting line parameters
 LINE_START = (round(GATE_START[0] / 1280.0, 3), round(GATE_START[1] / 720.0, 3))
@@ -24,6 +25,7 @@ LINE_END = (round(GATE_END[0] / 1280.0, 3), round(GATE_END[1] / 720.0, 3))
 CONFIDENCE = 0.20
 IMAGE_SIZE = 640
 INITIAL_OCCUPANCY = 4
+
 
 class StateManager:
     def __init__(self):
@@ -69,7 +71,7 @@ class StateManager:
             "in_count": self.in_count,
             "out_count": self.out_count,
             "net_count": self.net_count,
-            "frame": self.current_frame
+            "frame": self.current_frame,
         }
         self.events.insert(0, event)
         if len(self.events) > 100:
@@ -85,15 +87,19 @@ class StateManager:
                 "current_frame": self.current_frame,
                 "total_frames": self.total_frames,
                 "fps": round(self.fps, 1),
-                "progress": round((self.current_frame / max(1, self.total_frames)) * 100, 1) if self.total_frames > 0 else 0,
+                "progress": round((self.current_frame / max(1, self.total_frames)) * 100, 1)
+                if self.total_frames > 0
+                else 0,
                 "is_running": self.is_running,
                 "is_paused": self.is_paused,
                 "is_completed": self.is_completed,
                 "active_tracks": self.active_tracks,
-                "events": self.events[:20]
+                "events": self.events[:20],
             }
 
+
 state = StateManager()
+
 
 class VideoWorker(threading.Thread):
     def __init__(self):
@@ -120,14 +126,14 @@ class VideoWorker(threading.Thread):
             return
 
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        video_fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+        cap.get(cv2.CAP_PROP_FPS) or 25.0
         width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-        line_x1 = int(width * LINE_START[0])
-        line_y1 = int(height * LINE_START[1])
-        line_x2 = int(width * LINE_END[0])
-        line_y2 = int(height * LINE_END[1])
+        int(width * LINE_START[0])
+        int(height * LINE_START[1])
+        int(width * LINE_END[0])
+        int(height * LINE_END[1])
 
         gate = VirtualGateCounter(GATE_START, GATE_END)
         tracker = PersistentTracker(max_reid_distance=85, max_missing_frames=450, min_iou=0.20)
@@ -177,7 +183,7 @@ class VideoWorker(threading.Thread):
                 conf=CONFIDENCE,
                 imgsz=IMAGE_SIZE,
                 device="cpu",
-                verbose=False
+                verbose=False,
             )[0]
 
             active_in_frame = 0
@@ -188,9 +194,13 @@ class VideoWorker(threading.Thread):
             cv2.circle(frame, GATE_START, 6, (255, 80, 0), -1)
             cv2.circle(frame, GATE_END, 6, (255, 80, 0), -1)
             cv2.putText(
-                frame, "VIRTUAL GATE (IN/OUT)",
+                frame,
+                "VIRTUAL GATE (IN/OUT)",
                 (GATE_START[0], max(20, GATE_START[1] - 12)),
-                cv2.FONT_HERSHEY_DUPLEX, 0.52, (255, 80, 0), 1
+                cv2.FONT_HERSHEY_DUPLEX,
+                0.52,
+                (255, 80, 0),
+                1,
             )
 
             raw_detections = []
@@ -199,16 +209,16 @@ class VideoWorker(threading.Thread):
                 track_ids = result.boxes.id.int().cpu().tolist()
                 confs = result.boxes.conf.cpu().tolist()
                 for b, rid, c in zip(boxes, track_ids, confs):
-                    raw_detections.append({'raw_id': rid, 'bbox': b, 'conf': c})
+                    raw_detections.append({"raw_id": rid, "bbox": b, "conf": c})
 
             tracked_persons = tracker.update(raw_detections, frame_idx)
             active_in_frame = len(tracked_persons)
 
             for person in tracked_persons:
-                pid = person['id']
-                bx1, by1, bx2, by2 = map(int, person['bbox'])
-                feet = person['feet']
-                conf = person['conf']
+                pid = person["id"]
+                bx1, by1, bx2, by2 = map(int, person["bbox"])
+                feet = person["feet"]
+                conf = person["conf"]
 
                 crossing = gate.update(pid, feet, frame_idx)
                 if crossing == "IN":
@@ -230,14 +240,12 @@ class VideoWorker(threading.Thread):
                 # Stylish bounding box & ID
                 cv2.rectangle(frame, (bx1, by1), (bx2, by2), (40, 167, 69), 2)
                 cv2.circle(frame, (int(feet[0]), int(feet[1])), 4, (235, 99, 37), -1)
-                
+
                 label = f"ID #{pid} ({conf:.2f})"
-                (lw, lh), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)
+                (lw, _lh), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)
                 cv2.rectangle(frame, (bx1, max(0, by1 - 20)), (bx1 + lw + 6, max(20, by1)), (40, 167, 69), -1)
                 cv2.putText(
-                    frame, label,
-                    (bx1 + 3, max(15, by1 - 5)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1
+                    frame, label, (bx1 + 3, max(15, by1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1
                 )
 
             # Update state counts and frame
@@ -271,7 +279,9 @@ class VideoWorker(threading.Thread):
         with state.lock:
             state.is_running = False
 
+
 worker_thread = None
+
 
 def start_worker():
     global worker_thread
@@ -279,13 +289,16 @@ def start_worker():
         worker_thread = VideoWorker()
         worker_thread.start()
 
+
 @app.route("/")
 def index():
     return render_template("index.html")
 
+
 @app.route("/api/status")
 def get_status():
     return jsonify(state.get_status())
+
 
 @app.route("/api/stream_events")
 def stream_events():
@@ -307,6 +320,7 @@ def stream_events():
 
     return Response(event_stream(), mimetype="text/event-stream")
 
+
 @app.route("/video_feed")
 def video_feed():
     def generate_feed():
@@ -314,13 +328,13 @@ def video_feed():
             frame_bytes = None
             with state.lock:
                 frame_bytes = state.latest_frame_jpeg
-            
+
             if frame_bytes is not None:
-                yield (b"--frame\r\n"
-                       b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
+                yield (b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n")
             time.sleep(0.033)  # ~30 fps
 
     return Response(generate_feed(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
 
 @app.route("/api/control", methods=["POST"])
 def control():
@@ -365,6 +379,7 @@ def control():
         start_worker()
 
     return jsonify({"success": True, "state": state.get_status()})
+
 
 if __name__ == "__main__":
     # Auto-start worker on launch
